@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: google-workspace-mcp
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    plan: starter
+    autoDeploy: true
+    envVars:
+      - key: TRANSPORT
+        value: http
+      - key: HTTP_HOST
+        value: 0.0.0.0
+      - key: HTTP_STATEFUL
+        value: "false"
+      - key: ENABLE_DRIVE_SEARCH
+        value: "false"
+      - key: LOG_LEVEL
+        value: info
+      - key: MCP_API_KEY
+        generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REFRESH_TOKEN
+        sync: false

@@ -1,0 +1,10 @@
+node_modules
+dist
+coverage
+tests
+docs
+.env
+.env.*
+token.json
+credentials.json
+*.log
