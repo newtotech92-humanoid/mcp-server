@@ -33,7 +33,7 @@ describe("Drive query escaping", () => {
 
 describe("scopes", () => {
   it("only requests Drive when search is enabled", () => {
-    expect(requiredScopes(false)).toEqual([SCOPES.gmailSend, SCOPES.documents]);
+    expect(requiredScopes(false)).toEqual([SCOPES.gmailSend, SCOPES.gmailCompose, SCOPES.documents]);
     expect(requiredScopes(true)).toContain(SCOPES.driveReadonly);
   });
   it("reports missing scopes, and skips the check when unknown", () => {

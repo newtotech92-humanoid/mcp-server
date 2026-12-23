@@ -3,6 +3,7 @@ import type { gmail_v1 } from "googleapis";
 import { InvalidInputError, PermissionError } from "../../src/errors.js";
 import {
   buildMimeMessage,
+  createDraft,
   encodeHeaderValue,
   encodeRaw,
   htmlToText,
@@ -158,5 +159,50 @@ describe("sendEmail", () => {
       code: "UPSTREAM_ERROR",
     });
     expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("createDraft", () => {
+  const gmailWith = (create: ReturnType<typeof vi.fn>, send = vi.fn()) =>
+    ({ users: { drafts: { create }, messages: { send } } }) as unknown as gmail_v1.Gmail;
+
+  it("saves a draft without sending and returns IDs", async () => {
+    const create = vi.fn().mockResolvedValue({ data: { id: "d1", message: { id: "m1", threadId: "t1" } } });
+    const send = vi.fn();
+    const result = await createDraft(
+      gmailWith(create, send),
+      { to: "a@x.com", subject: "Weekly — pulse", body: "Body ✓" },
+      policy,
+    );
+    expect(result).toEqual({
+      status: "drafted",
+      draftId: "d1",
+      messageId: "m1",
+      threadId: "t1",
+      recipients: { to: 1, cc: 0, bcc: 0 },
+      message: "Draft created for 1 recipient. It has not been sent.",
+    });
+    expect(send).not.toHaveBeenCalled();
+    const call = create.mock.calls[0]![0];
+    expect(call.userId).toBe("me");
+    const mime = Buffer.from(call.requestBody.message.raw, "base64url").toString();
+    expect(mime).toContain("To: a@x.com\r\n");
+    expect(mime).toContain("Subject: =?UTF-8?B?");
+  });
+
+  it("applies the same recipient policy as sending", async () => {
+    const create = vi.fn();
+    await expect(
+      createDraft(gmailWith(create), { to: "a@evil.com", subject: "S", body: "B" }, { allowedDomains: ["x.com"], maxRecipients: 10 }),
+    ).rejects.toThrow(/outside the allowed domains/);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("does not retry on 503 (creating a draft is not idempotent)", async () => {
+    const create = vi.fn().mockRejectedValue(googleError(503));
+    await expect(createDraft(gmailWith(create), { to: "a@x.com", subject: "S", body: "B" }, policy)).rejects.toMatchObject({
+      code: "UPSTREAM_ERROR",
+    });
+    expect(create).toHaveBeenCalledTimes(1);
   });
 });

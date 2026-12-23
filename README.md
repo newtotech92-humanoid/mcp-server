@@ -5,6 +5,7 @@ An agent-agnostic [Model Context Protocol](https://modelcontextprotocol.io) serv
 | Tool | What it does | Scope |
 |------|--------------|-------|
 | `send_gmail` | Sends an email (to / cc / bcc, plain text or HTML) | `gmail.send` |
+| `create_gmail_draft` | Saves the same email as a Gmail draft without sending it | `gmail.compose` |
 | `append_to_google_doc` | Appends text to the end of a Doc (accepts an ID or full URL) | `documents` |
 | `search_google_docs` | Finds Docs by title (opt-in via `ENABLE_DRIVE_SEARCH=true`) | `drive.readonly` |
 
@@ -219,6 +220,7 @@ npm run inspect    # open the MCP Inspector against dist/index.js
 ## Security notes
 
 - Secrets, OAuth tokens, email bodies, and document content are never logged.
-- `send_gmail` is never retried automatically, so an email can't be sent twice.
+- `send_gmail` and `create_gmail_draft` are never retried automatically, so an email can't be sent (or drafted) twice.
+- Tokens issued before `create_gmail_draft` was added lack the `gmail.compose` scope. Run `npm run auth` again, and on hosted deployments update `GOOGLE_REFRESH_TOKEN`. The other tools keep working in the meantime.
 - Use `GMAIL_ALLOWED_DOMAINS` to limit who an agent can email, which helps against prompt injection.
 - Keep `token.json` private. It is ignored by git and stored outside the repo by default.

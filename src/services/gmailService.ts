@@ -20,6 +20,15 @@ export interface SendEmailResult {
   message: string;
 }
 
+export interface CreateDraftResult {
+  status: "drafted";
+  draftId: string;
+  messageId: string;
+  threadId: string;
+  recipients: { to: number; cc: number; bcc: number };
+  message: string;
+}
+
 export interface MimeInput {
   to: string[];
   cc: string[];
@@ -119,12 +128,7 @@ export function encodeRaw(mime: string): string {
   return Buffer.from(mime, "utf8").toString("base64url");
 }
 
-/** Not idempotent: never retried automatically. */
-export async function sendEmail(
-  gmail: gmail_v1.Gmail,
-  input: SendEmailInput,
-  policy: RecipientPolicy,
-): Promise<SendEmailResult> {
+function prepareMessage(input: SendEmailInput, policy: RecipientPolicy) {
   const to = normalizeRecipients(input.to);
   const cc = normalizeRecipients(input.cc);
   const bcc = normalizeRecipients(input.bcc);
@@ -139,20 +143,57 @@ export async function sendEmail(
     body: input.body,
     isHtml: input.is_html ?? false,
   });
+  const counts = { to: to.length, cc: cc.length, bcc: bcc.length };
+  return { raw: encodeRaw(mime), counts, total: to.length + cc.length + bcc.length };
+}
+
+const plural = (n: number) => `${n} recipient${n === 1 ? "" : "s"}`;
+
+/** Not idempotent: never retried automatically. */
+export async function sendEmail(
+  gmail: gmail_v1.Gmail,
+  input: SendEmailInput,
+  policy: RecipientPolicy,
+): Promise<SendEmailResult> {
+  const { raw, counts, total } = prepareMessage(input, policy);
 
   let data: gmail_v1.Schema$Message;
   try {
-    ({ data } = await gmail.users.messages.send({ userId: "me", requestBody: { raw: encodeRaw(mime) } }));
+    ({ data } = await gmail.users.messages.send({ userId: "me", requestBody: { raw } }));
   } catch (err) {
     throw mapGoogleError(err, { api: "Gmail" });
   }
 
-  const total = to.length + cc.length + bcc.length;
   return {
     status: "sent",
     messageId: data.id ?? "",
     threadId: data.threadId ?? "",
-    recipients: { to: to.length, cc: cc.length, bcc: bcc.length },
-    message: `Email sent successfully to ${total} recipient${total === 1 ? "" : "s"}.`,
+    recipients: counts,
+    message: `Email sent successfully to ${plural(total)}.`,
+  };
+}
+
+/** Saves the message in Drafts without sending it. Not idempotent: never retried automatically. */
+export async function createDraft(
+  gmail: gmail_v1.Gmail,
+  input: SendEmailInput,
+  policy: RecipientPolicy,
+): Promise<CreateDraftResult> {
+  const { raw, counts, total } = prepareMessage(input, policy);
+
+  let data: gmail_v1.Schema$Draft;
+  try {
+    ({ data } = await gmail.users.drafts.create({ userId: "me", requestBody: { message: { raw } } }));
+  } catch (err) {
+    throw mapGoogleError(err, { api: "Gmail" });
+  }
+
+  return {
+    status: "drafted",
+    draftId: data.id ?? "",
+    messageId: data.message?.id ?? "",
+    threadId: data.message?.threadId ?? "",
+    recipients: counts,
+    message: `Draft created for ${plural(total)}. It has not been sent.`,
   };
 }

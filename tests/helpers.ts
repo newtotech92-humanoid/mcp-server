@@ -40,6 +40,7 @@ export function testConfig(env: Record<string, string> = {}): AppConfig {
 
 export interface Fakes {
   send: ReturnType<typeof vi.fn>;
+  createDraft: ReturnType<typeof vi.fn>;
   get: ReturnType<typeof vi.fn>;
   batchUpdate: ReturnType<typeof vi.fn>;
   list: ReturnType<typeof vi.fn>;
@@ -48,6 +49,7 @@ export interface Fakes {
 export function fakeApis(): { apis: GoogleApis; fakes: Fakes } {
   const fakes: Fakes = {
     send: vi.fn().mockResolvedValue({ data: { id: "msg-1", threadId: "thr-1" } }),
+    createDraft: vi.fn().mockResolvedValue({ data: { id: "draft-1", message: { id: "msg-d1", threadId: "thr-d1" } } }),
     get: vi.fn().mockResolvedValue({
       data: { documentId: "doc", title: "Notes", revisionId: "rev-1", body: { content: [{ endIndex: 1 }, { endIndex: 42 }] } },
     }),
@@ -55,7 +57,7 @@ export function fakeApis(): { apis: GoogleApis; fakes: Fakes } {
     list: vi.fn().mockResolvedValue({ data: { files: [] } }),
   };
   const apis = {
-    gmail: () => ({ users: { messages: { send: fakes.send } } }),
+    gmail: () => ({ users: { messages: { send: fakes.send }, drafts: { create: fakes.createDraft } } }),
     docs: () => ({ documents: { get: fakes.get, batchUpdate: fakes.batchUpdate } }),
     drive: () => ({ files: { list: fakes.list } }),
   } as unknown as GoogleApis;

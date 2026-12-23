@@ -5,10 +5,15 @@ import { connectClient, fakeAuth, googleError, makeDeps, textOf } from "../helpe
 const ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz_-0123456789";
 
 describe("tool registry", () => {
-  it("lists send_gmail and append_to_google_doc with schemas and annotations", async () => {
+  it("lists send_gmail, create_gmail_draft and append_to_google_doc with schemas and annotations", async () => {
     const client = await connectClient(makeDeps().deps);
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["append_to_google_doc", "send_gmail"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["append_to_google_doc", "create_gmail_draft", "send_gmail"]);
+
+    const draft = tools.find((t) => t.name === "create_gmail_draft")!;
+    expect(draft.inputSchema.required).toEqual(expect.arrayContaining(["to", "subject", "body"]));
+    expect(draft.outputSchema).toBeDefined();
+    expect(draft.annotations).toMatchObject({ readOnlyHint: false, idempotentHint: false });
 
     const send = tools.find((t) => t.name === "send_gmail")!;
     expect(send.inputSchema.required).toEqual(expect.arrayContaining(["to", "subject", "body"]));
@@ -82,6 +87,38 @@ describe("send_gmail", () => {
     const result = await client.callTool({ name: "send_gmail", arguments: { to: "a@x.com", subject: "S", body: "B" } });
     expect(result.isError).toBe(true);
     expect(textOf(result)).toMatch(/RATE_LIMITED: .*20 seconds/);
+  });
+});
+
+describe("create_gmail_draft", () => {
+  it("creates a draft, never sends, and returns structuredContent", async () => {
+    const { deps, fakes } = makeDeps();
+    const client = await connectClient(deps);
+    const result = await client.callTool({
+      name: "create_gmail_draft",
+      arguments: { to: "a@x.com", subject: "Groww Weekly Review Pulse — 2026-W51", body: "Pulse body" },
+    });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({ status: "drafted", draftId: "draft-1", messageId: "msg-d1" });
+    expect(textOf(result)).toContain("draftId=draft-1");
+    expect(fakes.createDraft).toHaveBeenCalledTimes(1);
+    expect(fakes.send).not.toHaveBeenCalled();
+  });
+
+  it("requests only the gmail.compose scope", async () => {
+    const auth = fakeAuth();
+    const { deps } = makeDeps({ auth });
+    const client = await connectClient(deps);
+    await client.callTool({ name: "create_gmail_draft", arguments: { to: "a@x.com", subject: "S", body: "B" } });
+    expect(auth.getClient).toHaveBeenCalledWith(["https://www.googleapis.com/auth/gmail.compose"]);
+  });
+
+  it("validates recipients without calling Gmail", async () => {
+    const { deps, fakes } = makeDeps();
+    const client = await connectClient(deps);
+    const result = await client.callTool({ name: "create_gmail_draft", arguments: { to: "nope", subject: "S", body: "B" } });
+    expect(result.isError).toBe(true);
+    expect(fakes.createDraft).not.toHaveBeenCalled();
   });
 });
 
